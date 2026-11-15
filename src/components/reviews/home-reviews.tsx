@@ -3,16 +3,17 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ReviewCard } from "@/components/reviews/review-card";
-import { useApprovedReviews } from "@/components/reviews/review-list";
+import { ReviewsLoadError, useApprovedReviews } from "@/components/reviews/review-list";
 
 const linkClass =
   "inline-flex min-h-[44px] items-center gap-2 rounded-md border border-[#7D1D1D]/40 bg-white px-6 py-3 text-sm font-semibold uppercase tracking-[0.08em] text-[#7D1D1D] hover:bg-[#7D1D1D]/5";
 
 /** Latest approved customer reviews for the home page. */
 export function HomeReviews() {
-  const { loading, reviews } = useApprovedReviews(undefined, 3);
+  const { loading, error, reviews, reload } = useApprovedReviews(undefined, 3);
 
   if (loading) return <div className="min-h-[200px]" aria-hidden />;
+  if (error) return <ReviewsLoadError onRetry={reload} />;
 
   if (reviews.length === 0) {
     return (

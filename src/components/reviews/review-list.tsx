@@ -5,34 +5,63 @@ import { ReviewCard, Stars, type PublicReview } from "@/components/reviews/revie
 
 type Summary = { count: number; average: number };
 
-/** Loads approved reviews (optionally for one product) from /api/reviews. */
+const NO_SUMMARY: Summary = { count: 0, average: 0 };
+
+/**
+ * Loads live reviews (optionally for one product) from /api/reviews.
+ * `error` is true when they couldn't be loaded, so callers don't mistake a
+ * failure for "no reviews yet".
+ */
 export function useApprovedReviews(productId?: string, limit = 50) {
-  const [state, setState] = useState<{ loading: boolean; reviews: PublicReview[]; summary: Summary }>({
-    loading: true,
-    reviews: [],
-    summary: { count: 0, average: 0 },
-  });
   const [version, setVersion] = useState(0);
+  // Each result remembers which request it answers. Anything else (a new
+  // product, a reload) counts as loading, so one product never shows another's
+  // reviews while the new ones arrive.
+  const requestKey = `${productId ?? ""}|${limit}|${version}`;
+  const [result, setResult] = useState<{ key: string; ok: boolean; reviews: PublicReview[]; summary: Summary } | null>(null);
 
   useEffect(() => {
     let active = true;
     const query = new URLSearchParams({ limit: String(limit) });
     if (productId) query.set("productId", productId);
     fetch(`/api/reviews?${query}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { reviews?: PublicReview[]; summary?: Summary } | null) => {
-        if (!active) return;
-        setState({ loading: false, reviews: data?.reviews ?? [], summary: data?.summary ?? { count: 0, average: 0 } });
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<{ reviews?: PublicReview[]; summary?: Summary }>;
       })
-      .catch(() => active && setState((prev) => ({ ...prev, loading: false })));
+      .then((data) => {
+        if (active) setResult({ key: requestKey, ok: true, reviews: data.reviews ?? [], summary: data.summary ?? NO_SUMMARY });
+      })
+      .catch(() => {
+        if (active) setResult({ key: requestKey, ok: false, reviews: [], summary: NO_SUMMARY });
+      });
     return () => {
       active = false;
     };
-  }, [productId, limit, version]);
+  }, [productId, limit, requestKey]);
 
-  /** Fetch again, e.g. after the customer posts a review. */
+  const current = result?.key === requestKey ? result : null;
+  /** Fetch again, e.g. after the customer posts a review or to retry a failure. */
   const reload = () => setVersion((v) => v + 1);
-  return { ...state, reload };
+  return {
+    loading: !current,
+    error: Boolean(current && !current.ok),
+    reviews: current?.reviews ?? [],
+    summary: current?.summary ?? NO_SUMMARY,
+    reload,
+  };
+}
+
+/** Shown instead of "no reviews" when reviews failed to load. */
+export function ReviewsLoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-[#b3261e]/25 bg-[#fff5f5] p-5 text-sm text-[var(--ink)]/70">
+      <span>Reviews couldn&apos;t be loaded right now.</span>
+      <button type="button" onClick={onRetry} className="font-semibold text-[#7D1D1D] underline">
+        Try again
+      </button>
+    </div>
+  );
 }
 
 export function ReviewSummary({ summary }: { summary: Summary }) {
@@ -48,15 +77,20 @@ export function ReviewSummary({ summary }: { summary: Summary }) {
 export function ReviewList({
   reviews,
   loading,
+  error = false,
+  onRetry,
   emptyText,
   showProduct = false,
 }: {
   reviews: PublicReview[];
   loading: boolean;
+  error?: boolean;
+  onRetry: () => void;
   emptyText: string;
   showProduct?: boolean;
 }) {
   if (loading) return <p className="text-sm text-[var(--ink)]/50">Loading reviews…</p>;
+  if (error) return <ReviewsLoadError onRetry={onRetry} />;
   if (reviews.length === 0) {
     return <p className="rounded-lg border border-dashed border-[var(--ink)]/15 p-5 text-sm text-[var(--ink)]/60">{emptyText}</p>;
   }

@@ -15,7 +15,7 @@ export function ProductReviews({
   productName: string;
   state: ReturnType<typeof useApprovedReviews>;
 }) {
-  const { loading, reviews, summary } = state;
+  const { loading, error, reviews, summary } = state;
   const [writing, setWriting] = useState(false);
 
   return (
@@ -45,7 +45,7 @@ export function ProductReviews({
         </div>
       ) : null}
 
-      <ReviewList reviews={reviews} loading={loading} emptyText="No reviews yet. Bought this suit? Be the first to share how you liked it." />
+      <ReviewList reviews={reviews} loading={loading} error={error} onRetry={state.reload} emptyText="No reviews yet. Bought this suit? Be the first to share how you liked it." />
     </section>
   );
 }

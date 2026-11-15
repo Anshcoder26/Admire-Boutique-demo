@@ -12,6 +12,11 @@ import { Reveal } from "@/components/ui/reveal";
 import { HomeReviews } from "@/components/reviews/home-reviews";
 import { getCatalogProducts } from "@/lib/catalog-store";
 
+// Render on every request: stock and sold-out status change through the owner
+// dashboard and orders, and a page prerendered at deploy time would keep showing
+// the old status until the next deploy.
+export const dynamic = "force-dynamic";
+
 const marqueeWords = [
   "Handcrafted in India",
   "Unstitched Suit Materials",

@@ -1,13 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unused-vars */
 import fs from "node:fs";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import Database from "better-sqlite3";
 import { Pool } from "pg";
 import bcryptjs from "bcryptjs";
 import type { Product } from "@/data/products";
 import { logger } from "@/lib/logger";
 import { INLINE_PHOTO_PREFIX, toPublicImages } from "@/lib/product-images";
+import { MAX_SAVED_ADDRESSES, cleanCheckoutAddress, isSameAddress, type AddressFields } from "@/lib/saved-address";
 
 const databaseUrl = process.env.DATABASE_URL || "";
 const usesPostgres = Boolean(databaseUrl);
@@ -2039,7 +2040,7 @@ export async function createAddress(customerId: string, input: {
   country?: string;
   is_default?: boolean;
 }) {
-  const id = `addr-${Date.now()}`;
+  const id = `addr-${randomUUID()}`;
   const address = {
     id,
     customer_id: customerId,
@@ -2084,6 +2085,38 @@ export async function createAddress(customerId: string, input: {
   `).run(address);
 
   return address;
+}
+
+/**
+ * Remembers the address a customer just ordered to, so checkout fills it in
+ * next time. An address already in their book is reused rather than
+ * duplicated. Either way it becomes their default (the most recently used).
+ * At MAX_SAVED_ADDRESSES no new ones are added.
+ */
+export async function rememberCheckoutAddress(customerId: string, input: unknown): Promise<void> {
+  const address = cleanCheckoutAddress(input);
+  if (!address) return;
+
+  const existing = (await listCustomerAddresses(customerId)) as Array<Partial<AddressFields> & { id: string; is_default: number }>;
+  let defaultId = existing.find((saved) => isSameAddress(saved, address))?.id;
+  if (!defaultId) {
+    if (existing.length >= MAX_SAVED_ADDRESSES) return;
+    const created = await createAddress(customerId, {
+      ...address,
+      label: existing.length === 0 ? "Home" : "Other",
+      is_default: existing.length === 0,
+    });
+    defaultId = created.id;
+  }
+  if (existing.length === 0) return;
+
+  const sql = "UPDATE addresses SET is_default = CASE WHEN id = $1 THEN 1 ELSE 0 END WHERE customer_id = $2";
+  if (usesPostgres) {
+    await ensurePostgresReady();
+    await postgresPool!.query(sql, [defaultId, customerId]);
+  } else {
+    sqliteDb.prepare(sql.replace(/\$\d+/g, "?")).run(defaultId, customerId);
+  }
 }
 
 export async function listCustomerOrders(customerId: string) {

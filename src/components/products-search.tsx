@@ -19,15 +19,26 @@ export function ProductsSearch({ products, onFilter, initialCategory, onCategory
   const [selectedCategory, setSelectedCategory] = useState<string | null>(initialCategory || null);
   // Real ratings from customer reviews, loaded the first time "Highest Rated" is picked.
   const [ratings, setRatings] = useState<Record<string, { count: number; average: number }> | null>(null);
+  const [ratingsStatus, setRatingsStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
+
+  const loadRatings = () => {
+    setRatingsStatus("loading");
+    fetch("/api/reviews/summary")
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json() as Promise<{ summaries?: Record<string, { count: number; average: number }> }>;
+      })
+      .then((data) => {
+        setRatings(data.summaries ?? {});
+        setRatingsStatus("ready");
+      })
+      .catch(() => setRatingsStatus("error"));
+  };
 
   const changeSort = (value: typeof sortBy) => {
     setSortBy(value);
-    if (value === "rating" && !ratings) {
-      fetch("/api/reviews/summary")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data: { summaries?: Record<string, { count: number; average: number }> } | null) => setRatings(data?.summaries ?? {}))
-        .catch(() => setRatings({}));
-    }
+    // Only one request in flight; a failed load can be retried.
+    if (value === "rating" && (ratingsStatus === "idle" || ratingsStatus === "error")) loadRatings();
   };
 
   const categories = Array.from(new Set(products.map(p => p.category)));
@@ -328,6 +339,20 @@ export function ProductsSearch({ products, onFilter, initialCategory, onCategory
                   <option value="price-high">Price: High to Low</option>
                   <option value="rating">Highest Rated</option>
                 </select>
+                {sortBy === "rating" && ratingsStatus !== "ready" ? (
+                  <p role="status" style={{ marginTop: "8px", fontSize: "13px", color: ratingsStatus === "error" ? "#b3261e" : "color-mix(in srgb, var(--ink) 65%, transparent)" }}>
+                    {ratingsStatus === "error" ? (
+                      <>
+                        Ratings couldn&apos;t be loaded, so products are in their usual order.{" "}
+                        <button type="button" onClick={loadRatings} style={{ fontWeight: 600, textDecoration: "underline", color: "inherit" }}>
+                          Try again
+                        </button>
+                      </>
+                    ) : (
+                      "Loading ratings…"
+                    )}
+                  </p>
+                ) : null}
               </div>
 
               {/* Results */}

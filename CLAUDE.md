@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 @AGENTS.md
 
-Admire Boutique: Next.js 16 (App Router) store for Indian suits/kurtis with Razorpay checkout, Cash on Delivery with a ₹500 UPI advance, customer reviews, and an owner dashboard at `/admin`. Production is admireboutique.in on Hostinger, which auto-deploys from `main` and uses PostgreSQL.
+Admire Boutique: Next.js 16 (App Router) store for Indian suits/kurtis with Razorpay checkout, Cash on Delivery with a ₹500 UPI advance, customer reviews, and an owner dashboard at `/admin`. Production is admireboutique.in on Vercel, which auto-deploys from `main` and uses PostgreSQL (Neon). Environment variables are set in the Vercel project settings; Hostinger only hosts the domain's DNS (nameservers `*.dns-parking.com`), so DNS records (e.g. email domain verification) are added there.
 
 ## Commands
 

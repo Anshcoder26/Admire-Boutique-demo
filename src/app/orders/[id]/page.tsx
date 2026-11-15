@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { LotusOrnament } from "@/components/lotus-ornament";
 import { ArrowLeft, Truck, CheckCircle, Clock } from "lucide-react";
 import { useParams } from "next/navigation";
 import { OrderStatusBadge, RetryPaymentButton, isAwaitingPayment } from "@/components/order-payment-status";
@@ -48,20 +47,27 @@ export default function OrderDetailPage() {
   const orderId = params?.id as string;
   const [order, setOrder] = useState<OrderDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  // Why there's no order to show: signed out, not this customer's / doesn't exist, or a failed request.
+  const [problem, setProblem] = useState<"signed_out" | "not_found" | "failed" | null>(null);
 
   const loadOrder = useCallback(() => {
     if (!orderId) return;
 
-    fetch(`/api/me/orders?id=${orderId}`, { credentials: "include" })
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.order) {
+    fetch(`/api/me/orders?id=${encodeURIComponent(orderId)}`, { credentials: "include" })
+      .then(async (res) => {
+        if (res.status === 401) {
+          setProblem("signed_out");
+          return;
+        }
+        const data = (await res.json().catch(() => null)) as { success?: boolean; order?: OrderDetail } | null;
+        if (res.ok && data?.success && data.order) {
           setOrder(data.order);
+          setProblem(null);
+        } else {
+          setProblem(res.status === 404 || res.ok ? "not_found" : "failed");
         }
       })
-      .catch(() => {
-        setOrder(null);
-      })
+      .catch(() => setProblem("failed"))
       .finally(() => setLoading(false));
   }, [orderId]);
 
@@ -77,6 +83,23 @@ export default function OrderDetailPage() {
     );
   }
 
+  if (!order && problem === "signed_out") {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-12 md:px-8">
+        <div className="rounded-xl border border-[var(--ink)]/10 bg-white p-8 text-center shadow-[var(--shadow-sm)]">
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-[var(--ink)]">Sign in to see your order</h1>
+          <p className="mt-3 text-[var(--ink)]/70">Your order details are private. Sign in with the account you ordered from.</p>
+          <Link
+            href={`/login?redirect=${encodeURIComponent(`/orders/${orderId}`)}`}
+            className="mt-6 inline-flex min-h-[44px] items-center justify-center rounded-md bg-[#7D1D1D] px-6 py-3 text-sm font-semibold uppercase tracking-[0.08em] text-white hover:bg-[#641414]"
+          >
+            Sign in
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (!order) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-8 md:px-8 lg:px-10">
@@ -84,7 +107,26 @@ export default function OrderDetailPage() {
           <ArrowLeft className="h-4 w-4" /> Back to orders
         </Link>
         <div className="mt-8 rounded-xl border border-[var(--ink)]/10 bg-[var(--background)] p-8 text-center">
-          <p className="text-lg font-medium text-[var(--ink)]">Order not found.</p>
+          {problem === "failed" ? (
+            <>
+              <p className="text-lg font-medium text-[var(--ink)]">We couldn&apos;t load this order right now.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  loadOrder();
+                }}
+                className="mt-4 font-semibold text-[#7D1D1D] underline"
+              >
+                Try again
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-lg font-medium text-[var(--ink)]">Order not found.</p>
+              <p className="mt-2 text-sm text-[var(--ink)]/60">It may belong to a different account. Check My Orders for your orders.</p>
+            </>
+          )}
         </div>
       </div>
     );

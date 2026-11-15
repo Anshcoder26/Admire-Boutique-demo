@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse, after } from "next/server";
-import { countPendingCodOrders, createOrder, validateUserSessionToken, getProductById, getProductByName, getOrderByNumber, generateOrderNumber, generateTrackingId, DELIVERY_PARTNER, DELIVERY_ESTIMATE, AWAITING_PAYMENT_STATUS } from "@/lib/db";
+import { countPendingCodOrders, createOrder, rememberCheckoutAddress, validateUserSessionToken, getProductById, getProductByName, getOrderByNumber, generateOrderNumber, generateTrackingId, DELIVERY_PARTNER, DELIVERY_ESTIMATE, AWAITING_PAYMENT_STATUS } from "@/lib/db";
 import { cancelAwaitingOrdersForCustomer, sweepExpiredOrders } from "@/lib/payments";
 import { computePaymentExpiry } from "@/lib/payment-utils";
 import { notifyCodOrderPlaced } from "@/lib/notifications/cod-order";
@@ -200,6 +200,13 @@ export async function POST(request: Request) {
     // verify route), so abandoned payments don't trigger a "confirmed" message.
     // COD orders ask for the advance straight away.
     if (isCod) after(() => notifyCodOrderPlaced(order.id));
+    // Save the address for next time; a failure here never affects the order.
+    const orderAddress = body.address;
+    after(() =>
+      rememberCheckoutAddress(user.id, orderAddress).catch((error) =>
+        console.error("[CHECKOUT] Couldn't save the address:", error instanceof Error ? error.message : error)
+      )
+    );
 
     return NextResponse.json({ success: true, order });
   } catch (error) {

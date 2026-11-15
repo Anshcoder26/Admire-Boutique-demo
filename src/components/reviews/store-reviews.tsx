@@ -5,7 +5,7 @@ import { ReviewList, ReviewSummary, useApprovedReviews } from "@/components/revi
 
 /** The /review page body: write a review of the boutique, then read everyone's reviews. */
 export function StoreReviews() {
-  const { loading, reviews, summary, reload } = useApprovedReviews(undefined, 100);
+  const { loading, error, reviews, summary, reload } = useApprovedReviews(undefined, 100);
 
   return (
     <div className="space-y-12">
@@ -19,7 +19,7 @@ export function StoreReviews() {
           <h2 className="font-serif text-3xl font-semibold tracking-tight text-[var(--ink)]">What our customers say</h2>
           <ReviewSummary summary={summary} />
         </div>
-        <ReviewList reviews={reviews} loading={loading} showProduct emptyText="No reviews yet. Be the first to share your experience!" />
+        <ReviewList reviews={reviews} loading={loading} error={error} onRetry={reload} showProduct emptyText="No reviews yet. Be the first to share your experience!" />
       </section>
     </div>
   );
